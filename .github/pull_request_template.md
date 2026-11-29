@@ -11,7 +11,7 @@
 
 ## Verification
 
-- [ ] `npm run check` (`lint`, `typecheck`, `format:check`, `test`, `build`) passes
+- [ ] `npm run check` (`lint`, `typecheck`, `format:check`, `arch:check`, `knip`, `dup`, `test`, `build`) passes
 - [ ] `npm run test:coverage` meets coverage thresholds (`85` / `75` / `85` / `85`)
 - [ ] Every `.ts`/`.tsx` file remains under `150` lines with zero `any`, `eslint-disable`, or `@ts-ignore`
 - [ ] `docs/openapi.yaml` updated if `/api/*` routes or schemas changed

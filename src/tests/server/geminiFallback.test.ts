@@ -1,5 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runSingleModelWithRetry } from '../../../server/providers/geminiChain.ts';
+import { getUpstreamStatus } from '../../../server/providers/geminiErrors.ts';
 import { generateRecommendationsText } from '../../../server/routes/geminiHandler.ts';
 import { DEFAULT_USER_PROFILE } from '@shared/constants/config.ts';
 import { ERROR_MESSAGES, HTTP_STATUS } from '@shared/constants/http.ts';
@@ -28,6 +30,8 @@ const apiErr = (status: number): Error & { status: number } =>
 const calledModels = (): string[] => generateMock.mock.calls.map(([a]) => a.model);
 const testApp = (): ReturnType<typeof createTestApp> =>
   createTestApp({ GEMINI_API_KEY: 'secret-test-key-xyz' });
+const classifyStep = (err: unknown): 'skip' | 'busy' =>
+  getUpstreamStatus(err) === 404 ? 'skip' : 'busy';
 
 describe('server Gemini model chain and retry behavior', () => {
   const loggedChunks: string[] = [];
@@ -50,7 +54,8 @@ describe('server Gemini model chain and retry behavior', () => {
     vi.restoreAllMocks();
   });
 
-  it('retries first model once on 503 with thinking/token config and logs structured JSON safely', async () => {
+  it('uses only verified public Gemini models and retries once on 503 with safe JSON logging', async () => {
+    expect(GEMINI_MODEL_CHAIN).toEqual(['gemini-3.1-flash-lite']);
     generateMock
       .mockRejectedValueOnce(apiErr(503))
       .mockResolvedValueOnce({ text: VALID_GEMINI_PLAN_JSON });
@@ -85,48 +90,45 @@ describe('server Gemini model chain and retry behavior', () => {
     expect(logged).not.toContain('"aqi":184');
   });
 
-  it('moves to second model when first model fails twice with 503 and logs fallback', async () => {
-    generateMock
-      .mockRejectedValueOnce(apiErr(503))
-      .mockRejectedValueOnce(apiErr(503))
-      .mockResolvedValueOnce({ text: VALID_GEMINI_PLAN_JSON });
-
-    await withEphemeralServer(testApp, async (baseUrl) => {
-      const res = await postRecommendationJson(baseUrl, DEFAULT_USER_PROFILE, SAMPLE_SERVER_AQI);
-      expect(res.status).toBe(HTTP_STATUS.OK);
-    });
-    expect(calledModels()).toEqual([
-      GEMINI_MODEL_CHAIN[0],
-      GEMINI_MODEL_CHAIN[0],
-      GEMINI_MODEL_CHAIN[1],
-    ]);
+  it('logs fallback transitions cleanly when a chain step exhausts retries or skips on 404', async () => {
+    const stepOpts = {
+      ai: new GoogleGenAI({ apiKey: 'secret-test-key-xyz' }),
+      model: 'gemini-3.1-flash-lite',
+      nextModel: 'fallback-model',
+      contents: 'prompt',
+      timings: { retryDelayMs: 5, perAttemptTimeoutMs: 50, totalTimeoutMs: 200 },
+      signal: new AbortController().signal,
+      classify: classifyStep,
+    };
+    generateMock.mockRejectedValueOnce(apiErr(503)).mockRejectedValueOnce(apiErr(503));
+    expect((await runSingleModelWithRetry({ ...stepOpts, requestId: 'req-fb-1' })).sawSkip).toBe(
+      false,
+    );
+    generateMock.mockRejectedValueOnce(apiErr(404));
+    expect((await runSingleModelWithRetry({ ...stepOpts, requestId: 'req-fb-2' })).sawSkip).toBe(
+      true,
+    );
     const logged = loggedChunks.join('');
-    expect(logged).toContain('"Falling back to next Gemini model"');
-    expect(logged).toContain(`"model":"${GEMINI_MODEL_CHAIN[1]}"`);
+    expect(logged).toContain('"reason":"retry_exhausted"');
+    expect(logged).toContain('"reason":"skip"');
     expect(stderrChunks).toEqual([]);
   });
 
-  it('skips straight to the next model on 404 without retrying', async () => {
-    generateMock
-      .mockRejectedValueOnce(apiErr(404))
-      .mockResolvedValueOnce({ text: VALID_GEMINI_PLAN_JSON });
-
+  it('fails fast on 404, returns 503 busy on 503/429 exhaustion, and enforces total cap', async () => {
+    generateMock.mockRejectedValueOnce(apiErr(404));
     const start = Date.now();
     await withEphemeralServer(testApp, async (baseUrl) => {
       const res = await postRecommendationJson(baseUrl, DEFAULT_USER_PROFILE, SAMPLE_SERVER_AQI);
-      expect(res.status).toBe(HTTP_STATUS.OK);
+      expect(res.status).toBe(HTTP_STATUS.BAD_GATEWAY);
     });
     expect(Date.now() - start).toBeLessThan(GEMINI_CONFIG.RETRY_DELAY_MS);
-    expect(calledModels()).toEqual([GEMINI_MODEL_CHAIN[0], GEMINI_MODEL_CHAIN[1]]);
-    expect(stderrChunks).toEqual([]);
-  });
+    expect(calledModels()).toEqual([GEMINI_MODEL_CHAIN[0]]);
 
-  it('returns 503 busy message when all models fail with 503/429 and enforces total cap', async () => {
+    generateMock.mockReset();
     GEMINI_MODEL_CHAIN.forEach((_, idx) => {
       const status = idx % 2 === 0 ? 503 : 429;
       generateMock.mockRejectedValueOnce(apiErr(status)).mockRejectedValueOnce(apiErr(status));
     });
-
     await withEphemeralServer(testApp, async (baseUrl) => {
       const res = await postRecommendationJson(baseUrl, DEFAULT_USER_PROFILE, SAMPLE_SERVER_AQI);
       expect(res.status).toBe(HTTP_STATUS.SERVICE_UNAVAILABLE);
@@ -136,9 +138,8 @@ describe('server Gemini model chain and retry behavior', () => {
     expect(stderrChunks.join('')).toContain('request failed');
 
     generateMock.mockImplementation(() => new Promise(() => undefined));
-    const ai = new GoogleGenAI({ apiKey: 'secret-test-key-xyz' });
     await expect(
-      generateRecommendationsText(ai, 'prompt', {
+      generateRecommendationsText(new GoogleGenAI({ apiKey: 'secret-test-key-xyz' }), 'prompt', {
         retryDelayMs: 10,
         perAttemptTimeoutMs: 20,
         totalTimeoutMs: 30,

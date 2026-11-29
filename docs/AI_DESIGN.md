@@ -46,7 +46,7 @@ Model responses are untrusted until parsed and sanitized by `parseAndValidateAss
 Every validated `AssistantResponse` (including `SAFE_FALLBACK_ASSISTANT_RESPONSE`) passes through `applyUrgencyRules(response, profile, aqiData)` in `src/utils/urgencyRules.ts` (invoked by `src/hooks/assistantRunner.ts`):
 
 - **Urgency scoring (`scoreUrgency`)**: Evaluates `aqiData.aqi` against `AQI_THRESHOLDS` (US EPA scale). At `AQI >= 151` (`UNHEALTHY`), `HEALTH_ALERT` and `INDOOR_AIR` items become `CRITICAL` (all others `HIGH`). At `AQI >= 101` (`UNHEALTHY_SENSITIVE`) when `hasChildren || hasElderly || hasRespiratoryCondition` is true, `HEALTH_ALERT` becomes `CRITICAL` (others `HIGH`). At `AQI >= 51`, `HEALTH_ALERT` is at least `HIGH`.
-- **Mandatory health alert injection**: If severe alert thresholds trigger (`101+` sensitive or `151+` universal) and no `HEALTH_ALERT` item mentions `"n95"`, or if a vulnerable household has zero `HEALTH_ALERT` items, prepends `SEVERE_ALERT_TEMPLATE` naming the affected household groups and current AQI (`"Stay Indoors and Wear a Fitted N95 Mask"`).
+- **Mandatory health alert injection**: If severe alert thresholds trigger (`101+` sensitive or `151+` universal) and no `HEALTH_ALERT` item mentions `"mask"` (`SEVERE_ALERT_TEMPLATE.MASK_KEYWORD`), or if a vulnerable household has zero `HEALTH_ALERT` items, prepends `SEVERE_ALERT_TEMPLATE` naming the affected household groups and current AQI (`"Stay Indoors and Wear a Fitted N95 Mask"`).
 - **Context rule injection**: Appends one deterministic household/commute rule from `CONTEXT_RULE_TEMPLATES` (`WALK_OR_BIKE` pause alert, `COMPACT_HOUSING` draft-sealing rule for apartments/shared housing, or `DEFAULT_ECO_TRIP`) if not already present.
 - **Deterministic priority & ordering**: Sorts recommendations descending by `CRITICAL > HIGH > STANDARD` regardless of model order, and overrides `priorityGuidance` at severe thresholds (`SEVERE_PRIORITY_TEMPLATE`).
 
@@ -54,7 +54,7 @@ Every validated `AssistantResponse` (including `SAFE_FALLBACK_ASSISTANT_RESPONSE
 
 `generateRecommendationsText` (`server/routes/geminiHandler.ts`), `runSingleModelWithRetry` (`server/providers/geminiChain.ts`), and `invokeGeminiModel` (`server/providers/geminiTransport.ts`) execute the chain defined in `GEMINI_MODEL_CHAIN` (`shared/constants/server.ts`):
 
-1. **Ordered chain**: `['gemini-4-hydrogen', 'gemini-3.1-flash-lite']`.
+1. **Ordered chain**: `['gemini-3.1-flash-lite']` (verified public model ordered fastest first).
 2. **Budgets**: `ThinkingLevel.LOW`, `maxOutputTokens: 4096`, `PER_ATTEMPT_TIMEOUT_MS: 20_000 ms`, `TOTAL_TIMEOUT_MS: 45_000 ms` (nested inside Express `REQUEST_TIMEOUT_MS: 60_000 ms`).
 3. **Retry vs. immediate skip (`classifyGeminiChainError` in `server/providers/geminiErrors.ts`)**:
    - **Busy / rate-limited (`503`, `429`, `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, overloaded)**: waits `RETRY_DELAY_MS` (`800 ms`, abortable if the 45 s total timer fires), retries that same model once, then advances to the next model if the second attempt fails.
@@ -76,7 +76,7 @@ Every validated `AssistantResponse` (including `SAFE_FALLBACK_ASSISTANT_RESPONSE
 Numeric AQI, pollutant concentrations, station metadata, and hourly forecasts always originate from telemetry (`GET /api/aqi` via WAQI / Open-Meteo) or explicit user entry (`ManualAqiForm`), never from Gemini:
 
 - **Schema & Type Separation**: `AssistantResponse` (`shared/types/index.ts`) holds only `{ summary, priorityGuidance, recommendations, isFallback }`. No `aqi`, `pm25`, `pm10`, or `stationName` field exists in `ASSISTANT_RESPONSE_SCHEMA` or `parseAndValidateAssistantResponse`.
-- **Execution Order**: `useAssistantExecution` (`src/hooks/useAssistantExecution.ts`) stores `aqiData` via `onResolvedAqi` _after_ `resolveAqiStep` succeeds and _before_ calling `getAirQualityRecommendations`. Telemetry displayed by `AqiHeroCard`, `AqiGauge`, `TodaysPlanCard`, and `OutdoorWindowCard` never depends on `assistantResponse`.
+- **Execution Order**: `executeAssistantRequest` (`src/hooks/assistantRunner.ts`) delivers resolved `aqiData` to `useAssistantExecution` (`onResolvedAqi` -> `setAqiData`) _after_ `resolveAqiStep` succeeds and _before_ calling `getAirQualityRecommendations`. Telemetry displayed by `AqiHeroCard`, `AqiGauge`, `TodaysPlanCard`, and `OutdoorWindowCard` never depends on `assistantResponse`.
 - **Above-500 Preservation**: `validateAqiData` (`shared/utils/aqiValidation.ts`) accepts finite live readings above `500`, and `AqiHeroCard`/`AqiGauge` display them verbatim as `Hazardous` with an `"above scale"` badge.
 
 ### Tests Proving Telemetry Integrity, Validation, Fallback & Caching
@@ -90,5 +90,5 @@ Numeric AQI, pollutant concentrations, station metadata, and hourly forecasts al
 - `src/tests/services/aqiService.test.ts`: verifies `/api/aqi` response normalization and manual `AqiData` construction via `createManualAqiData`.
 - `src/tests/utils/parserAndSanitizing.test.ts`: verifies malformed/insufficient Gemini JSON falls back to `SAFE_FALLBACK_ASSISTANT_RESPONSE` and `sanitizeAqiData` sanitizes station/warning metadata safely.
 - `src/tests/utils/urgencyRules.test.ts`: verifies `101+` sensitive and `151+` universal critical alert injection, sorting, and priority guidance overrides.
-- `src/tests/server/geminiFallback.test.ts`, `src/tests/server/geminiCache.test.ts`, `src/tests/server/geminiErrorsAndCache.test.ts`: prove ordered model fallback, `503`/`429` retry, `404`/timeout immediate skip, `ThinkingLevel.LOW` + `4096` config, cache key isolation, FIFO/TTL eviction, and exclusion of fallback/error responses from cache.
+- `src/tests/server/geminiFallback.test.ts`, `src/tests/server/geminiCache.test.ts`, `src/tests/server/geminiErrorsAndCache.test.ts`: prove `GEMINI_MODEL_CHAIN` membership, `503`/`429` retry, `404` fast-fail and chain fallback logging, `ThinkingLevel.LOW` + `4096` config, cache key isolation, FIFO/TTL eviction, and exclusion of fallback/error responses from cache.
 - `src/tests/architecture.test.ts`: verifies zero cross-layer violations and zero circular imports across `shared/`, `src/`, `server/`, and `server.ts`.

@@ -1,7 +1,9 @@
 {
   "name": "urban-air-quality-assistant",
+  "description": "GenAI-powered urban air quality assistant helping families and communities reduce winter smog exposure with tailored routines and indoor air strategies.",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.6.0"
@@ -19,7 +21,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "arch:check": "madge --ts-config tsconfig.json --extensions ts,tsx --circular shared src server server.ts",
-    "check": "npm run lint && npm run typecheck && npm run format:check && npm run arch:check && npm test && npm run build",
+    "knip": "knip",
+    "dup": "jscpd src",
+    "check": "npm run lint && npm run typecheck && npm run format:check && npm run arch:check && npm run knip && npm run dup && npm test && npm run build",
     "prepare": "[ -d .git ] && husky || true"
   },
   "lint-staged": {
@@ -58,7 +62,9 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-sonarjs": "^4.2.3",
     "husky": "^9.1.7",
+    "jscpd": "^5.4.3",
     "jsdom": "^31.0.1",
+    "knip": "^6.49.0",
     "lint-staged": "^17.6.2",
     "madge": "^8.0.0",
     "prettier": "^3.10.1",

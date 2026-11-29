@@ -81,7 +81,7 @@ export const AQI_VISUAL_TOKENS: Record<
     surfaceClass: 'bg-red-50/70 border-red-200 dark:bg-red-950/30 dark:border-red-800/70',
   },
   [AqiCategoryId.HAZARDOUS]: {
-    strokeHex: '#be123c',
+    strokeHex: '#e11d48',
     badgeClass:
       'bg-rose-900 text-rose-50 border-rose-800 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-700',
     surfaceClass: 'bg-rose-50/80 border-rose-300 dark:bg-rose-950/40 dark:border-rose-800',

@@ -21,7 +21,7 @@ describe('server/logger structured JSON output and secret redaction', () => {
 
     testLogger.debug('ignored debug');
     testLogger.info('request finished', { requestId: 'req-123', status: 200 });
-    testLogger.warn('upstream slow', { requestId: 'req-123', model: 'gemini-4-hydrogen' });
+    testLogger.warn('upstream slow', { requestId: 'req-123', model: 'gemini-3.1-flash-lite' });
     testLogger.error('handler crashed', { error: new Error('boom') });
 
     expect(stdoutLines).toHaveLength(1);
@@ -69,5 +69,23 @@ describe('server/logger structured JSON output and secret redaction', () => {
     const parsed = parseJsonRecord(raw);
     expect(parsed.apiKey).toBe(OBSERVABILITY_CONFIG.REDACTED_VALUE);
     expect(parsed.message).toContain(`Bearer ${OBSERVABILITY_CONFIG.REDACTED_VALUE}`);
+  });
+
+  it('serializes bigint, symbol, arrays, unserializable functions, and caps recursion depth', () => {
+    const stdout: string[] = [];
+    const debugLogger = createLogger({
+      minLevel: 'debug',
+      writeStdout: (line) => stdout.push(line),
+    });
+    debugLogger.debug('edge meta', {
+      num: BigInt(12),
+      sym: Symbol('tag'),
+      fn: () => 'x',
+      list: [1, 'two'],
+      deep: { a: { b: { c: { d: { e: 'too-deep' } } } } },
+    });
+    expect(stdout).toHaveLength(1);
+    expect(stdout[0]).toContain('[MaxDepth]');
+    expect(stdout[0]).toContain('[Unserializable]');
   });
 });

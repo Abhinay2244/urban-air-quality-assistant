@@ -62,7 +62,7 @@ export const CORS_POLICY_CONFIG = {
 /**
  * Ordered Gemini model chain tried in priority order on transient busy, timeout, or availability errors.
  */
-export const GEMINI_MODEL_CHAIN = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+export const GEMINI_MODEL_CHAIN = ['gemini-3.1-flash-lite'] as const;
 
 /**
  * Gemini API payload formatting, output budget, retry delay, and timeout configuration.

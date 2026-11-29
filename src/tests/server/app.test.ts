@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../../../server/app.ts';
+import { createApp, resolveServerPort } from '../../../server/app.ts';
 import { API_ENDPOINTS, ERROR_CODES, HTTP_STATUS } from '@shared/constants/http.ts';
-import { SECURITY_HEADERS } from '@shared/constants/server.ts';
+import { SECURITY_HEADERS, SERVER_CONFIG } from '@shared/constants/server.ts';
 import { withEphemeralServer } from '../fixtures/serverHarness.ts';
 
 describe('server createApp HTTP integration', () => {
+  it('resolves valid ports and falls back safely for missing or out-of-range ports', () => {
+    expect(resolveServerPort(undefined)).toBe(SERVER_CONFIG.PORT);
+    expect(resolveServerPort('99999')).toBe(SERVER_CONFIG.PORT);
+    expect(resolveServerPort('4500')).toBe(4500);
+  });
+
   it('returns 400 JSON for malformed JSON bodies without HTML or stack traces', async () => {
     await withEphemeralServer(createApp, async (baseUrl) => {
       const res = await fetch(`${baseUrl}${API_ENDPOINTS.ASSISTANT_RECOMMENDATIONS}`, {

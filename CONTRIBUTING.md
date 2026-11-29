@@ -30,18 +30,20 @@ Thank you for helping improve the Urban Air Quality Assistant.
 
 ## Scripts
 
-| Script                  | Purpose                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `npm run dev`           | Start Express + Vite development server                                             |
-| `npm run build`         | Build production client assets into `dist/`                                         |
-| `npm start`             | Start production Express server serving `dist/`                                     |
-| `npm run lint`          | Run strict type-aware ESLint (`--max-warnings 0`)                                   |
-| `npm run typecheck`     | Run strict TypeScript check (`tsc --noEmit`)                                        |
-| `npm run format:check`  | Verify Prettier formatting                                                          |
-| `npm run arch:check`    | Verify zero circular dependencies across `shared/`, `src/`, `server/`, `server.ts`  |
-| `npm test`              | Run Vitest unit and integration suite                                               |
-| `npm run test:coverage` | Run tests and enforce coverage thresholds (85/75/85/85)                             |
-| `npm run check`         | Run `lint`, `typecheck`, `format:check`, `arch:check`, `test`, and `build` in order |
+| Script                  | Purpose                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `npm run dev`           | Start Express + Vite development server                                                   |
+| `npm run build`         | Build production client assets into `dist/`                                               |
+| `npm start`             | Start production Express server serving `dist/`                                           |
+| `npm run lint`          | Run strict type-aware ESLint (`--max-warnings 0`)                                         |
+| `npm run typecheck`     | Run strict TypeScript check (`tsc --noEmit`)                                              |
+| `npm run format:check`  | Verify Prettier formatting                                                                |
+| `npm run arch:check`    | Verify zero circular dependencies across `shared/`, `src/`, `server/`, `server.ts`        |
+| `npm run knip`          | Detect unused files, dependencies, and exports                                            |
+| `npm run dup`           | Detect code duplication across `src` via `jscpd`                                          |
+| `npm test`              | Run Vitest unit and integration suite                                                     |
+| `npm run test:coverage` | Run tests and enforce coverage thresholds configured in `vitest.config.ts`                |
+| `npm run check`         | Run `lint`, `typecheck`, `format:check`, `arch:check`, `knip`, `dup`, `test`, and `build` |
 
 ## Code Standards
 

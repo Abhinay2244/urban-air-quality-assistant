@@ -33,6 +33,12 @@ jobs:
       - name: Architecture dependency check
         run: bun run arch:check
 
+      - name: Unused code check
+        run: bun run knip
+
+      - name: Duplicate code check
+        run: bun run dup
+
       - name: Test with coverage
         run: bun run test:coverage
 
